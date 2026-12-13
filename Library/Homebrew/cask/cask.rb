@@ -910,6 +910,18 @@ module Cask
       nil
     end
 
+    sig { params(installed_version: String).returns(T::Boolean) }
+    def recorded_version_older?(installed_version)
+      recorded = installed_version.partition(",").first
+      available = version.to_s.partition(",").first
+      # A build number must not be compared with a newly added patch component.
+      if recorded != available && [recorded, available].all?(PLAIN_VERSION_REGEX)
+        return Version.new(recorded) < Version.new(available)
+      end
+
+      Version.new(installed_version) < Version.new(version)
+    end
+
     sig {
       params(installed_version: String, on_self_update: T.nilable(T.proc.params(cask: Cask, installed: Cask).void))
         .returns(T::Boolean)
@@ -945,7 +957,7 @@ module Cask
         exact_versions << [installed_short_version, installed_bundle_version].compact.join(",") if tap_builds.one?
       end
 
-      refresh = on_self_update && !pinned? && Version.new(installed_version) < Version.new(version)
+      refresh = on_self_update && !pinned? && recorded_version_older?(installed_version)
       if exact_versions.include?(version)
         yield self, installed_cask if refresh
         return false
@@ -963,7 +975,7 @@ module Cask
       recorded_short_version, recorded_build = installed_version.split(",")
       if recorded_build && recorded_short_version == installed_short_version &&
          [raw_bundle_version, installed_bundle_version].include?(recorded_build)
-        return Version.new(installed_version) < Version.new(version)
+        return recorded_version_older?(installed_version)
       end
 
       # An app that updated itself past the cask cannot be reinstalled at its own version, so

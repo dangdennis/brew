@@ -265,6 +265,29 @@ RSpec.describe Cask::Cask, :cask do
         expect(cask.outdated_version).to eq("2.57")
       end
 
+      test_each([
+        ["3.0,9809", "3.0.1,9900", true],
+        ["3.0.1,9900", "3.0,9809", false],
+        ["3.0,9809", "3.0.1", true],
+      ]) do |installed, available, outdated|
+        it "compares the short versions before the builds for #{installed} and #{available}" do
+          cask = write_auto_updates_cask(cask_file, version: available, artifacts:)
+          allow(cask).to receive(:installed_version).and_return(installed)
+          short_version, bundle_version = installed.split(",")
+          stub_cask_bundle_version(cask.config.appdir/"MyFancyApp.app", short_version:, bundle_version:)
+
+          expect(cask.outdated?).to be(outdated)
+        end
+      end
+
+      it "refreshes the recorded version when a self-update adds a patch component" do
+        cask = write_auto_updates_cask(cask_file, version: "3.0.1,9900", artifacts:)
+        allow(cask).to receive(:installed_version).and_return("3.0,9809")
+        stub_cask_bundle_version(cask.config.appdir/"MyFancyApp.app", short_version: "3.0.1", bundle_version: "9900")
+
+        expect { |block| cask.outdated_version(&block) }.to yield_with_args(cask, an_instance_of(described_class))
+      end
+
       it "uses the recorded app target when the current cask renames the app" do
         cask = write_auto_updates_cask(cask_file, version: "2.61", artifacts: ['app "App.app", target: "New.app"'])
         stub_cask_bundle_version(cask.config.appdir/"MyFancyApp.app", short_version: "2.60")
